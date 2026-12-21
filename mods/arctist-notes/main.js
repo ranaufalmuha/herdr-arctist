@@ -6,7 +6,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState, Input, InputState } from "gpui-base";
 import {
   spaces, theme, shared, setShared, readTextFile, writeTextFile, exec,
-  appHome, home, watchFolder, notify, checking, settings, window, pickFolder,
+  appHome, home, watchFolder, notify, checking, settings, window, pickFolder, run,
 } from "herdr";
 import * as fs from "fs/promises";
 
@@ -306,6 +306,29 @@ export default class ArctistNotes extends View {
     ]);
   }
 
+  switchTab(tab) {
+    setShared("arctist.panel", tab === "notes" ? "arctist-notes" : "arctist-board");
+    run("layout.select", { stack: "panel-body", child: tab === "notes" ? "arctist-notes" : "arctist-board" });
+    run("layout.show", { id: "panel" });
+  }
+
+  chips(t) {
+    return h_flex().h(34).flex_none().px(12).gap(4).items_center().border_b(1).border_color(t.border)
+      .children(["notes", "board"].map((tab) => h_flex().id(`arctist-${tab}`).h(24).px(9).items_center().rounded(6)
+        .text_size(12).bg(tab === "notes" ? t.selected : t.chrome)
+        .text_color(tab === "notes" ? t.foreground : t.muted)
+        .hover((s) => s.bg(t.hover)).cursor_pointer()
+        .on_click((_e, cx) => { if (tab !== "notes") this.switchTab(tab); })
+        .child(tab === "notes" ? "Notes" : "Board")))
+      .child(div().flex_1())
+      .child(div().id("arctist-gear").size(24).flex_none().flex().items_center().justify_center()
+        .rounded(6).text_size(13).text_color(this.showSettings ? t.foreground : t.muted)
+        .bg(this.showSettings ? t.hover : t.chrome).cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { this.showSettings = !this.showSettings; cx.notify(); })
+        .child(icon("settings", 14, this.showSettings ? t.foreground : t.muted)));
+  }
+
   render(cx) {
     this.show();
     if (!this.showSettings && this.notes.path === null) this.load(cx);
@@ -315,18 +338,13 @@ export default class ArctistNotes extends View {
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(svg("mods/arctist-notes/icon.svg").size(14).flex_none().text_color(t.muted))
-        .child(div().font_semibold().child("Arctist Notes"))
+        .child(div().font_semibold().child("Arctist"))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(space?.name ?? "No space"))
         .when(this.notes.dirty, (el) => el.child(div().size(6).rounded_full().flex_none().bg(t.ansi3)))
-        .child(div().id("arctist-notes-open").size(24).flex_none().flex().items_center().justify_center()
+        .child(div().id("arctist-open").size(22).flex_none().flex().items_center().justify_center()
           .rounded(6).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-          .on_click((_e, cx) => this.reveal(cx)).child(icon("open", 14, t.muted)))
-        .child(div().id("arctist-notes-gear").size(24).flex_none().flex().items_center().justify_center()
-          .rounded(6).text_color(this.showSettings ? t.foreground : t.muted)
-          .bg(this.showSettings ? t.hover : alpha(t.background, "00")).cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => { this.showSettings = !this.showSettings; cx.notify(); })
-          .child(icon("settings", 14, this.showSettings ? t.foreground : t.muted))))
+          .on_click((_e, cx) => this.reveal(cx)).child("↗")))
+      .child(this.chips(t))
       .child(
         this.showSettings
           ? this.settingsView(t, space)

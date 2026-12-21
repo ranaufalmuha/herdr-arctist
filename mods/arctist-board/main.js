@@ -629,8 +629,20 @@ export default class Arctist extends View {
       .child("▶").child(this.agentGlyph(a, 11, t)).child(a?.name ?? task.agent);
   }
 
+  switchTab(tab) {
+    setShared("arctist.panel", tab === "notes" ? "arctist-notes" : "arctist-board");
+    run("layout.select", { stack: "panel-body", child: tab === "notes" ? "arctist-notes" : "arctist-board" });
+    run("layout.show", { id: "panel" });
+  }
+
   chips(t) {
     return h_flex().h(34).flex_none().px(12).gap(4).items_center().border_b(1).border_color(t.border)
+      .children(["notes", "board"].map((tab) => h_flex().id(`arctist-${tab}`).h(24).px(9).items_center().rounded(6)
+        .text_size(12).bg(tab === "board" ? t.selected : t.chrome)
+        .text_color(tab === "board" ? t.foreground : t.muted)
+        .hover((s) => s.bg(t.hover)).cursor_pointer()
+        .on_click((_e, cx) => { if (tab !== "board") this.switchTab(tab); })
+        .child(tab === "notes" ? "Notes" : "Board")))
       .child(div().flex_1())
       .child(div().id("arctist-gear").size(24).flex_none().flex().items_center().justify_center()
         .rounded(6).text_size(13).text_color(this.showSettings ? t.foreground : t.muted)
@@ -999,7 +1011,7 @@ export default class Arctist extends View {
       .on_window_mouse_up("left", (_e, cx) => this.drop(this.over, cx))
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(svg("mods/arctist-board/icon.svg").size(14).flex_none().text_color(t.muted))
-        .child(div().font_semibold().child("Arctist Board"))
+        .child(div().font_semibold().child("Arctist"))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(space?.name ?? "No space"))
         .when(this.board.dirty, el => el.child(div().size(6).rounded_full().flex_none().bg(t.ansi3)))
         .child(div().id("arctist-open").size(22).flex_none().flex().items_center().justify_center()
