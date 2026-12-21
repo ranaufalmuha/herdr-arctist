@@ -9,7 +9,7 @@ import readline from "node:readline";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
-import { parse, updateAt, moveAt, addFullAt, removeAt } from "../mods/arctist/text.js";
+import { parse, updateAt, moveAt, addFullAt, removeAt } from "../mods/arctist-board/text.js";
 
 const VAULT = (process.env.ARCTIST_VAULT || path.join(os.homedir(), "Documents/Obsidian Vault/Herdr")).replace(/^~(?=\/|$)/, os.homedir());
 const BOARDS = path.join(VAULT, "Boards");

@@ -1,23 +1,22 @@
-// Arctist: per-space notes plus a task board, both plain Obsidian markdown in one
-// vault folder. The vault is the source of truth; this panel is a fast view/editor.
-// Notes = one free markdown file, Board = one kanban file (columns stacked, tasks
-// draggable). Clicking a task opens this same mod as a dialog to edit it.
+// Arctist Board: one kanban markdown file per space in an Obsidian vault (columns
+// stacked, tasks draggable). The vault is the source of truth; this panel is a fast
+// view/editor. Clicking a task opens this same mod as a dialog to edit it, chat
+// with its agent, pick an agent per task and move it between columns.
 
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, v_flex, Editor, EditorState, Input, InputState, Textarea, TextareaState } from "gpui-base";
+import { h_flex, v_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import {
   spaces, theme, shared, setShared, readTextFile, writeTextFile, exec,
-  appHome, home, watchFolder, notify, checking, settings, window, pickFolder,
+  appHome, home, watchFolder, notify, checking, window, pickFolder,
   props, openOverlay, closeOverlay, knownAgents, run, agents, hc,
 } from "herdr";
 import * as fs from "fs/promises";
-import { slug, parse, toggleAt, moveAt, addAt, addFullAt, removeAt, updateAt } from "./text.js";
+import { slug, parse, toggleAt, moveAt, addFullAt, removeAt, updateAt } from "./text.js";
 
 const DEFAULT_VAULT = "~/Documents/Obsidian Vault/Herdr";
 // Dropping a task into this column (case-insensitive) starts its agent in the space,
 // only when the task has run:: true (off by default) and an agent:: chosen.
 const AGENT_TRIGGER = "doing";
-const notesTemplate = (name) => `# ${name}\n\n`;
 const boardTemplate = (name) => `# ${name}\n\n## To do\n\n## Doing\n\n## Done\n`;
 
 const expand = (path) => (path.startsWith("~/") ? `${home()}/${path.slice(2)}` : path);
@@ -109,9 +108,7 @@ export default class Arctist extends View {
     }
 
     this.vault = expand(DEFAULT_VAULT);
-    this.tab = "notes";
     this.space = null;
-    this.notes = { ...empty(), editor: null };
     this.board = empty();
     this.error = null;
     this.loading = null;
@@ -128,8 +125,6 @@ export default class Arctist extends View {
     this.searchInput.on("change", (_e, cx) => { this.filter.q = this.searchInput.value(); cx.notify(); });
     this.vaultInput = InputState.new({ value: this.vault });
     this.vaultInput.on("submit", (_e, cx) => this.saveVault(cx));
-    this.taskInput = InputState.new({ placeholder: "New task" });
-    this.taskInput.on("submit", (_e, cx) => this.addTask(cx));
     this.loadConfig(cx);
     this.load(cx);
     this.watch(cx);
@@ -208,7 +203,7 @@ export default class Arctist extends View {
 
   paths(space) {
     const name = this.fileOf(space);
-    return { notes: `${this.vault}/Notes/${name}.md`, board: `${this.vault}/Boards/${name}.md` };
+    return { board: `${this.vault}/Boards/${name}.md` };
   }
 
   // Path inside the vault, for settings.
@@ -217,8 +212,6 @@ export default class Arctist extends View {
   }
 
   reset() {
-    this.notes.editor?.release();
-    this.notes = { ...empty(), editor: null };
     this.board = empty();
     this.error = null;
     this.adding = null;
@@ -232,7 +225,6 @@ export default class Arctist extends View {
     if (id === this.space) return;
     this.space = id;
     this.reset();
-    this.tab = (shared("arctist.tab") ?? {})[id] ?? "notes";
   }
 
   load(cx) {
@@ -240,41 +232,22 @@ export default class Arctist extends View {
     const space = this.activeSpace();
     if (!space) return;
     const want = this.paths(space);
-    if (this.loading === want.notes) return;
-    this.loading = want.notes;
+    if (this.loading === want.board) return;
+    this.loading = want.board;
     cx.spawn(async (cx) => {
       try {
-        const [nt, bt] = await Promise.all([read(want.notes), read(want.board)]);
+        const bt = await read(want.board);
         const now = this.activeSpace();
-        if (!now || this.paths(now).notes !== want.notes) return;
-        this.notes.path = want.notes;
-        this.notes.text = nt ?? notesTemplate(now.name);
+        if (!now || this.paths(now).board !== want.board) return;
         this.board.path = want.board;
         this.board.text = bt ?? boardTemplate(now.name);
-        try { this.mountNotes(); } catch (e) { this.error = `Cannot render note: ${e?.message ?? e}`; }
         // Files appear on first edit, not on first visit: no empty stubs in the vault.
         this.conflicts(cx);
       } finally {
-        if (this.loading === want.notes) this.loading = null;
+        if (this.loading === want.board) this.loading = null;
         cx.notify();
       }
     });
-  }
-
-  mountNotes() {
-    this.notes.editor?.release();
-    const t = theme();
-    const editor = EditorState.new({
-      language: "markdown", value: this.notes.text, soft_wrap: true, font_family: settings().font_family,
-      syntax: { heading: t.foreground, strong: t.foreground, emphasis: t.foreground, code: t.ansi2, quote: t.dim, list: t.ansi4, link: t.ansi4 },
-    });
-    editor.on("change", (_e, cx) => {
-      this.notes.text = editor.value();
-      this.notes.dirty = true;
-      cx.notify();
-      this.queue("notes", cx);
-    });
-    this.notes.editor = editor;
   }
 
   reload(cx) {
@@ -282,14 +255,9 @@ export default class Arctist extends View {
     if (!space || this.showSettings) return;
     const want = this.paths(space);
     cx.spawn(async (cx) => {
-      const [nt, bt] = await Promise.all([read(want.notes), read(want.board)]);
+      const bt = await read(want.board);
       const now = this.activeSpace();
-      if (!now || this.paths(now).notes !== want.notes) return;
-      if (nt !== null && this.notes.path === want.notes && !this.notes.dirty && nt !== this.notes.text) {
-        this.notes.text = nt;
-        this.mountNotes();
-        cx.notify();
-      }
+      if (!now || this.paths(now).board !== want.board) return;
       if (bt !== null && this.board.path === want.board && !this.board.dirty && bt !== this.board.text) {
         this.board.text = bt;
         cx.notify();
@@ -334,7 +302,7 @@ export default class Arctist extends View {
   conflicts(cx) {
     cx.spawn(async (cx) => {
       const names = [];
-      for (const dir of [this.vault, `${this.vault}/Notes`, `${this.vault}/Boards`]) {
+      for (const dir of [this.vault, `${this.vault}/Boards`]) {
         try { names.push(...(await fs.readdir(dir)).filter((n) => n.includes(".sync-conflict-"))); } catch {}
       }
       const fresh = names.find((n) => !this.seenConflict.has(n));
@@ -358,19 +326,10 @@ export default class Arctist extends View {
     });
   }
 
-  setTab(tab, cx) {
-    this.tab = tab;
-    this.showSettings = false;
-    this.adding = null;
-    setShared("arctist.tab", { ...(shared("arctist.tab") ?? {}), [this.space]: tab });
-    if (tab === "notes") this.notes.editor?.focus();
-    cx.notify();
-  }
-
   reveal(cx) {
     const space = this.activeSpace();
     if (!space) return;
-    const file = `${base(this.vault)}/${this.rel(this.paths(space).notes).replace(/\.md$/, "")}`;
+    const file = `${base(this.vault)}/${this.rel(this.paths(space).board).replace(/\.md$/, "")}`;
     const uri = `obsidian://open?vault=${encodeURIComponent(vaultName(this.vault))}&file=${encodeURIComponent(file)}`;
     const opener = window()?.platform === "macos" ? "open" : "xdg-open";
     cx.spawn(async () => { try { await exec(opener, [uri]); } catch {} });
@@ -543,15 +502,6 @@ export default class Arctist extends View {
     });
   }
 
-  addTask(cx) {
-    const text = this.taskInput.value().trim();
-    const column = this.adding;
-    if (!text || !column) { this.taskInput.set_value(""); cx.notify(); return; }
-    this.taskInput.set_value("");
-    this.editBoard((lines) => addAt(lines, column, text), cx);
-    this.taskInput.focus();
-  }
-
   openTask(task, column = "") {
     if (!this.board.path) return;
     const spaceId = this.activeSpace()?.id ?? null;
@@ -681,12 +631,6 @@ export default class Arctist extends View {
 
   chips(t) {
     return h_flex().h(34).flex_none().px(12).gap(4).items_center().border_b(1).border_color(t.border)
-      .children(["notes", "board"].map((tab) => h_flex().id(`arctist-${tab}`).h(24).px(9).items_center().rounded(6)
-        .text_size(12).bg(!this.showSettings && this.tab === tab ? t.selected : t.chrome)
-        .text_color(!this.showSettings && this.tab === tab ? t.foreground : t.muted)
-        .hover((s) => s.bg(t.hover)).cursor_pointer()
-        .on_click((_e, cx) => this.setTab(tab, cx))
-        .child(tab === "notes" ? "Notes" : "Board")))
       .child(div().flex_1())
       .child(div().id("arctist-gear").size(24).flex_none().flex().items_center().justify_center()
         .rounded(6).text_size(13).text_color(this.showSettings ? t.foreground : t.muted)
@@ -709,12 +653,8 @@ export default class Arctist extends View {
       ]),
       div().text_size(11).text_color(t.dim).child("FILES FOR THIS SPACE"),
       paths
-        ? v_flex().gap(3).children([
-            h_flex().gap(6).child(div().w(44).flex_none().text_size(12).text_color(t.muted).child("Notes"))
-              .child(div().flex_1().min_w(0).truncate().text_size(12).child(this.rel(paths.notes))),
-            h_flex().gap(6).child(div().w(44).flex_none().text_size(12).text_color(t.muted).child("Board"))
-              .child(div().flex_1().min_w(0).truncate().text_size(12).child(this.rel(paths.board))),
-          ])
+        ? h_flex().gap(6).child(div().w(44).flex_none().text_size(12).text_color(t.muted).child("Board"))
+            .child(div().flex_1().min_w(0).truncate().text_size(12).child(this.rel(paths.board)))
         : div().text_size(12).text_color(t.dim).child("No space shown"),
       div().text_size(11).text_color(t.dim).child("SYNC"),
       div().text_size(12).text_color(t.muted)
@@ -1051,17 +991,17 @@ export default class Arctist extends View {
     this.show();
     const machine = this.activeSpace()?.machine ?? null;
     if (machine !== this.agentsFor) { this.agentsFor = machine; this.loadAgents(cx, machine); }
-    if (!this.showSettings && this.notes.path === null) this.load(cx);
+    if (!this.showSettings && this.board.path === null) this.load(cx);
     const t = theme();
     const space = this.activeSpace();
     return v_flex().id("arctist").size_full().min_h(0).rounded(10).overflow_hidden()
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .on_window_mouse_up("left", (_e, cx) => this.drop(this.over, cx))
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(svg("mods/arctist/icon.svg").size(14).flex_none().text_color(t.muted))
-        .child(div().font_semibold().child("Arctist"))
+        .child(svg("mods/arctist-board/icon.svg").size(14).flex_none().text_color(t.muted))
+        .child(div().font_semibold().child("Arctist Board"))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(space?.name ?? "No space"))
-        .when(this.notes.dirty || this.board.dirty, el => el.child(div().size(6).rounded_full().flex_none().bg(t.ansi3)))
+        .when(this.board.dirty, el => el.child(div().size(6).rounded_full().flex_none().bg(t.ansi3)))
         .child(div().id("arctist-open").size(22).flex_none().flex().items_center().justify_center()
           .rounded(6).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
           .on_click((_e, cx) => this.reveal(cx)).child("↗")))
@@ -1073,12 +1013,6 @@ export default class Arctist extends View {
           ? div().p(14).text_size(12).text_color(t.dim).child("No space shown")
         : this.error
           ? div().p(14).text_size(12).text_color(t.blocked).child(this.error)
-        : this.tab === "board"
-          ? this.boardView(t)
-        : v_flex().flex_1().min_h(0).children([
-            this.notes.editor
-              ? Editor.new(this.notes.editor).font_family(settings().font_family).flex_1().min_h(0)
-              : div().p(14).text_size(12).text_color(t.dim).child("Loading note…"),
-          ]));
+        : this.boardView(t));
   }
 }

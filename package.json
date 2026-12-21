@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node mods/arctist/test.mjs",
+    "test": "node mods/arctist-board/test.mjs",
     "mcp": "node mcp/server.mjs"
   }
 }

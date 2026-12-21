@@ -4,18 +4,21 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 
 ## Contents
 
-- `mods/arctist/` — the Herdr mod (`main.js`, `text.js`, `mod.json`, icons, tests).
+- `mods/arctist-notes/` — the Herdr Notes mod: one markdown note per space.
+- `mods/arctist-board/` — the Herdr Board mod: kanban board, per-task agents and chat drawer.
 - `mcp/server.mjs` — MCP server (`arctist-board`) so agents can read and edit the same board files.
 - `skills/arctist-board/SKILL.md` — skill notes for using the board tools.
 
 ## Mod install
 
 ```sh
-cp -R mods/arctist ~/.config/herdr-app/mods/arctist
-herdr-app check ~/.config/herdr-app/mods/arctist
+cp -R mods/arctist-notes ~/.config/herdr-app/mods/arctist-notes
+cp -R mods/arctist-board ~/.config/herdr-app/mods/arctist-board
+herdr-app check ~/.config/herdr-app/mods/arctist-notes
+herdr-app check ~/.config/herdr-app/mods/arctist-board
 ```
 
-In a layout's `panel-body` stack add a block `{ "id": "arctist", "type": "block", "content": { "mod": "arctist" } }`.
+In a layout's `panel-body` stack add blocks `{ "id": "arctist-notes", "type": "block", "content": { "mod": "arctist-notes" } }` and `{ "id": "arctist-board", "type": "block", "content": { "mod": "arctist-board" } }`.
 
 The vault defaults to `~/Documents/Obsidian Vault/Herdr` and can be changed in the gear settings. Each board file is `Boards/<slug>.md`; each space's file mapping is in Herdr's shared `space.notes`.
 
@@ -45,5 +48,5 @@ Tools: `arctist_boards`, `arctist_board`, `arctist_create_task`, `arctist_update
 ## Tests
 
 ```sh
-node mods/arctist/test.mjs
+node mods/arctist-board/test.mjs
 ```
