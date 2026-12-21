@@ -1,0 +1,9 @@
+{
+  "name": "herdr-arctist",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node mods/arctist/test.mjs",
+    "mcp": "node mcp/server.mjs"
+  }
+}
