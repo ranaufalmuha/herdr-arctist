@@ -42,7 +42,7 @@ const columnTone = (name, t) => {
 };
 const PRIO_LABEL = { high: "High", medium: "Med", low: "Low" };
 // Icons from Hermes Kanban (Lucide, ISC; see icons/LICENSE), drawn with the theme ink.
-const icon = (name, size, color) => svg(`mods/arctist/icons/${name}.svg`).size(size).flex_none().text_color(color);
+const icon = (name, size, color) => svg(`mods/arctist-board/icons/${name}.svg`).size(size).flex_none().text_color(color);
 
 async function read(path) {
   try { return await readTextFile(path); } catch { return null; }
