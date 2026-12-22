@@ -6,8 +6,8 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 
 - `mods/arctist-notes/` — the Herdr Notes mod: one markdown note per space.
 - `mods/arctist-board/` — the Herdr Board mod: kanban board, per-task agents and chat drawer.
-- `mods/file-icons/` — Files panel with VS Code Material Icon Theme icons (by cybertron288, MIT/Apache-2.0).
-- `mods/filetree/` — side-panel file tree with git state and Claude activity (by cybertron288, MIT/Apache-2.0); draws its icons from `mods/file-icons/icons/`.
+- `mods/arctist-files/` — Arctist Files panel with VS Code Material Icon Theme icons (by cybertron288, MIT/Apache-2.0).
+- `mods/filetree/` — side-panel file tree with git state and Claude activity (by cybertron288, MIT/Apache-2.0); draws its icons from `mods/arctist-files/icons/`.
 - `mcp/server.mjs` — MCP server (`arctist-board`) so agents can read and edit the same board files.
 - `skills/arctist-board/SKILL.md` — skill notes for using the board tools.
 
@@ -16,11 +16,11 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 ```sh
 cp -R mods/arctist-notes ~/.config/herdr-app/mods/arctist-notes
 cp -R mods/arctist-board ~/.config/herdr-app/mods/arctist-board
-cp -R mods/file-icons ~/.config/herdr-app/mods/file-icons
+cp -R mods/arctist-files ~/.config/herdr-app/mods/arctist-files
 cp -R mods/filetree ~/.config/herdr-app/mods/filetree
 herdr-app check ~/.config/herdr-app/mods/arctist-notes
 herdr-app check ~/.config/herdr-app/mods/arctist-board
-herdr-app check ~/.config/herdr-app/mods/file-icons
+herdr-app check ~/.config/herdr-app/mods/arctist-files
 herdr-app check ~/.config/herdr-app/mods/filetree
 ```
 
@@ -49,13 +49,15 @@ claude mcp add arctist-board --scope user -- node "$PWD/mcp/server.mjs"
 ARCTIST_VAULT="/path/to/vault" node mcp/server.mjs
 ```
 
-Tools: `arctist_boards`, `arctist_board`, `arctist_create_task`, `arctist_update_task`, `arctist_move_task`, `arctist_delete_task`.
+Tools: `arctist_boards`, `arctist_board`, `arctist_get_task`, `arctist_create_task`, `arctist_update_task`, `arctist_move_task`, `arctist_delete_task`.
+
+Any agent with shell access can use the same operations through `bin/arctist-board.mjs` (symlinked as `arctist-board`): `boards`, `show`, `get`, `create`, `update`, `move`, `delete`.
 
 ## Credits
 
-- `mods/file-icons/` and `mods/filetree/` — by [cybertron288](https://github.com/cybertron288/herdr-mods), based on Herdr's shipped `files` mod (Apache-2.0, https://github.com/herdrdev/herdr-app).
+- `mods/arctist-files/` and `mods/filetree/` — by [cybertron288](https://github.com/cybertron288/herdr-mods), based on Herdr's shipped `files` mod (Apache-2.0, https://github.com/herdrdev/herdr-app).
 - `filetree` is a port of claude-code-filetree by Kurt Buhler (MIT).
-- File and folder icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) 5.40.0, © 2025 Material Extensions, MIT. Licence text: `mods/file-icons/LICENSE-material-icon-theme.txt` and `mods/filetree/LICENSE-material-icon-theme.txt`.
+- File and folder icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) 5.40.0, © 2025 Material Extensions, MIT. Licence text: `mods/arctist-files/LICENSE-material-icon-theme.txt` and `mods/filetree/LICENSE-material-icon-theme.txt`.
 - Chevron icons: Lucide (ISC).
 
 ## Tests

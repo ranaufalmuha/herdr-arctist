@@ -107,6 +107,16 @@ const tools = [
     },
   },
   {
+    name: "arctist_get_task",
+    description: "Read one task by exact title: column, title, description, priority, agent, done.",
+    inputSchema: { type: "object", required: ["task"], properties: { board: { type: "string" }, task: { type: "string" } } },
+    async run({ board, task }) {
+      const b = await readBoard(board);
+      const t = findTask(parse(b.body), task);
+      return { board: b.board, ...cleanTask(t), column: t.column };
+    },
+  },
+  {
     name: "arctist_create_task",
     description: "Create a task in a column (default first column, usually 'To do'). Set agent (e.g. claude, codex) to make Arctist run it when moved to Doing; omit for Unassigned.",
     inputSchema: {

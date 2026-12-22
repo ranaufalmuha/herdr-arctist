@@ -21,6 +21,20 @@ Arctist keeps one markdown board per Herdr space in `~/Documents/Obsidian Vault/
 - `arctist_move_task { board?, task, to }` — move a task to another column (`To do`, `Doing`, `Done`).
 - `arctist_delete_task { board?, task }` — remove a task.
 
+## CLI (any agent or shell)
+
+The same operations work without MCP through `arctist-board` (in `bin/arctist-board.mjs`, linked into `~/.local/bin`):
+
+```sh
+arctist-board boards
+arctist-board show <board>
+arctist-board get <board> "<task>"
+arctist-board create <board> --title "..." --column "To do" --description "..." --priority high --agent claude
+arctist-board update <board> "<task>" --description "..." --priority low --agent none --done false
+arctist-board move <board> "<task>" Doing
+arctist-board delete <board> "<task>"
+```
+
 ## Notes
 
 - Run agents only in project spaces; running from the home folder triggers Claude Code's trust prompt.
