@@ -494,7 +494,7 @@ export default class Arctist extends View {
     if (!this.board.path) return;
     const space = this.activeSpace();
     openOverlay({
-      mod: "arctist", kind: "dialog", width: 560, height: 600,
+      mod: "arctist-board", kind: "dialog", width: 560, height: 600,
       props: {
         create: { column, path: this.board.path, spaceId: space?.id ?? null, spaceName: space?.name ?? "",
           agents: this.agentProps() },
@@ -506,7 +506,7 @@ export default class Arctist extends View {
     if (!this.board.path) return;
     const spaceId = this.activeSpace()?.id ?? null;
     openOverlay({
-      mod: "arctist", kind: "dialog", width: 1080, height: 800,
+      mod: "arctist-board", kind: "dialog", width: 1080, height: 800,
       props: {
         task: { path: this.board.path, index: task.index, title: task.title, done: task.done, priority: task.priority, agent: task.agent, autorun: task.autorun, description: task.description },
         agents: this.agentProps(),
