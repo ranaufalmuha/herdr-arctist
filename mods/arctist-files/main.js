@@ -2,15 +2,20 @@
 // focused pane's folder, with bounded read-only previews.
 //
 // Modified from Herdr's shipped `files` mod (https://github.com/herdrdev/herdr-app, Apache-2.0):
-// added DIR, icon() and the Material Icon Theme icons in the rows and the preview header.
+// added DIR, icon() and the Material Icon Theme icons in the rows and the preview header;
+// a file click opens it in the Editor mod's pane (`open`, from ReidenXerx/herdr-editor's
+// files-editor) when installed, else falls back to the in-panel preview.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window } from "herdr";
 import ICONS from "./icons.js";
+import { openInEditor, editorInstalled } from "./open.js";
 
 function location() {
   const space = spaces().find(s => s.active), f = focused();
-  const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+  let pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+  // A mod pane (Editor) has no folder: use a terminal in the same tab, so the tree stays put.
+  if (pane && !pane.terminal) pane = panes().find(p => p.tab === pane.tab && p.terminal && p.cwd) ?? null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
@@ -130,6 +135,16 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // A file click: into the Editor pane when the Editor mod is installed, else Herdr's preview.
+  open(path, cx) {
+    const root = this.root, on = this.on;
+    cx.spawn(async (cx) => {
+      if (await editorInstalled()) openInEditor({ file: `${root}/${path}`, root, machine: on ?? null });
+      else this.show(path, cx);
+      cx.notify();
+    });
+  }
+
   show(path, cx) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
@@ -157,7 +172,7 @@ export default class Files extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[`${this.root}/${path}`];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .when(entry.name.startsWith("."), el => el.opacity(0.45))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.open(path, cx))
         .child(entry.dir ? svg(`${DIR}/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(image(icon(path, entry.dir, open, dark)).size(16).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
