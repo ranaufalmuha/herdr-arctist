@@ -1,6 +1,6 @@
-// pido: the orchestrator panel. Live overview of every space and agent in Herdr,
-// and one chat box that talks to the Orchestrator agent (the harness in SKILL.md,
-// delegating to workers through `orchestrator` / `hc`).
+// pido: the orchestrator panel. It talks to the agent in the "pido" space (the
+// harness in SKILL.md, delegating to workers through `orchestrator` / `hc`), shows
+// every space and agent's live status, and chats through `hc send` / `hc read`.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { spaces, agents, exec, theme, settings, run, notify } from "herdr";
@@ -16,7 +16,7 @@ const ago = (ms) => {
 
 function orchestrator() {
   const list = agents();
-  return list.find((a) => a.space_name === "Orchestrator") ?? list.find((a) => a.space_name === "pido") ?? null;
+  return list.find((a) => a.space_name === "pido") ?? list.find((a) => a.space_name === "Orchestrator") ?? null;
 }
 
 export default class Pido extends View {
@@ -43,7 +43,7 @@ export default class Pido extends View {
     const text = this.input.value().trim();
     if (!text) return;
     const orch = orchestrator();
-    if (!orch) { notify({ title: "Pido", body: "No Orchestrator space is running", level: "warning", timeout: 4000 }); return; }
+    if (!orch) { notify({ title: "Pido", body: "No agent in the pido space", level: "warning", timeout: 4000 }); return; }
     this.input.set_value("");
     cx.spawn(async (cx) => {
       try {
@@ -108,7 +108,7 @@ export default class Pido extends View {
           .child(div().flex_none().px(10).py(6).text_size(11.5).font_medium().text_color(t.muted).child("Pido chat"))
           .child(v_flex().id("pido-screen").flex_1().min_h(0).overflow_y_scrollbar().px(10).pb(6).gap(1)
             .when(Boolean(this.error), (el) => el.child(div().text_size(11).text_color(t.ansi1).child(this.error)))
-            .children((this.screen || (orch ? "Loading…" : "Start an Orchestrator space to chat.")).split("\n").slice(-80)
+            .children((this.screen || (orch ? "Loading…" : "Start an agent in the pido space to chat.")).split("\n").slice(-80)
               .map((line) => div().flex_none().text_size(11).font_family(settings().font_family).text_color(line.trim() ? t.foreground : t.dim).child(line || " "))))
           .child(h_flex().flex_none().mx(8).mb(8).h(32).px(10).gap(6).items_center().rounded(R).bg(t.canvas ?? t.background)
             .border_1().border_color(t.input ?? t.border)
