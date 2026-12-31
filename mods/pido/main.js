@@ -3,9 +3,10 @@
 // every space and agent's live status, and chats through `hc send` / `hc read`.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { spaces, agents, exec, theme, settings, run, notify } from "herdr";
+import { spaces, agents, exec, home, checking, theme, settings, run, notify } from "herdr";
 
 const NAME = "pido";
+const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here; you delegate work to worker agents in every space with the orchestrator CLI. Reply ready when loaded.";
 const ORDER = ["blocked", "working", "done", "idle"];
 const tone = (t, s) => (s === "blocked" ? t.blocked : s === "working" ? t.working : s === "done" ? t.done : t.idle);
 const ago = (ms) => {
@@ -26,6 +27,23 @@ export default class Pido extends View {
     this.error = null;
     this.input = InputState.new({ placeholder: "Message Pido…" });
     this.input.on("submit", (_e, cx) => this.send(cx));
+    this.ensure(cx);
+  }
+
+  // Installing/showing pido gives it its space: "pido" with a Claude orchestrator.
+  ensure(cx) {
+    if (checking() || this.ensuring || orchestrator()) return;
+    this.ensuring = true;
+    cx.spawn(async (cx) => {
+      try {
+        if (!orchestrator()) {
+          const r = await exec("herdr-app", ["do", "space.new", "--name", "pido", "--folder", home(), "--argv", '["claude"]', "--task", PROMPT, "--focus", "false"]);
+          if (r.code !== 0) throw new Error(r.stderr.trim() || `space.new exited ${r.code}`);
+        }
+        this.error = null;
+      } catch (e) { this.error = `Could not create the pido space: ${e?.message ?? e}`; }
+      finally { this.ensuring = false; cx.notify(); }
+    });
   }
 
   loadScreen(address, cx) {
@@ -43,6 +61,7 @@ export default class Pido extends View {
     const text = this.input.value().trim();
     if (!text) return;
     const orch = orchestrator();
+    if (!orch) this.ensure(cx);
     if (!orch) { notify({ title: "Pido", body: "No agent in the pido space", level: "warning", timeout: 4000 }); return; }
     this.input.set_value("");
     cx.spawn(async (cx) => {
@@ -77,6 +96,7 @@ export default class Pido extends View {
     const t = theme(), dark = Boolean(settings().dark), R = 7;
     const list = agents(), all = spaces();
     const orch = orchestrator();
+    if (!orch) this.ensure(cx);
     // Refresh Pido's screen only when its agent state changes or it was moved/sent to.
     const key = orch ? `${orch.address}:${orch.status}:${orch.since}:${orch.seq}` : "";
     if (key !== this.screenKey) {
@@ -108,7 +128,7 @@ export default class Pido extends View {
           .child(div().flex_none().px(10).py(6).text_size(11.5).font_medium().text_color(t.muted).child("Pido chat"))
           .child(v_flex().id("pido-screen").flex_1().min_h(0).overflow_y_scrollbar().px(10).pb(6).gap(1)
             .when(Boolean(this.error), (el) => el.child(div().text_size(11).text_color(t.ansi1).child(this.error)))
-            .children((this.screen || (orch ? "Loading…" : "Start an agent in the pido space to chat.")).split("\n").slice(-80)
+            .children((this.screen || (orch ? "Loading…" : "Starting Pido…")).split("\n").slice(-80)
               .map((line) => div().flex_none().text_size(11).font_family(settings().font_family).text_color(line.trim() ? t.foreground : t.dim).child(line || " "))))
           .child(h_flex().flex_none().mx(8).mb(8).h(32).px(10).gap(6).items_center().rounded(R).bg(t.canvas ?? t.background)
             .border_1().border_color(t.input ?? t.border)
