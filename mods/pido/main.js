@@ -7,7 +7,6 @@ const NAME = "pido";
 const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here. HARD RULE: you never execute work yourself (no edits, ssh, git, builds, tests) — every task, even one file, must start a brand-new worker with `orchestrator spawn` in that project's space. Reply ready when loaded.";
 const ORDER = ["blocked", "working", "done", "idle"];
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-const EMOJI = /^(?:[#*0-9]️?⃣|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=️)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))️?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:‍\p{Extended_Pictographic}\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}‍])/u;
 const tone = (t, s) => (s === "blocked" ? t.blocked : s === "working" ? t.working : s === "done" ? t.done : t.idle);
 const ago = (ms) => {
   if (!ms) return "";
@@ -15,7 +14,7 @@ const ago = (ms) => {
   return s < 10 ? "now" : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 };
 
-const initial = (s) => EMOJI.exec(s)?.[0] ?? ([...s][0]?.toUpperCase() ?? "?");
+const initial = (s) => ((String(s).replace(/[^A-Za-z0-9\p{L}]+/gu, " ").trim()[0]) ?? "?").toUpperCase();
 const ink = (fill) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16));
   return (299 * r + 587 * g + 114 * b > 155000) ? "#151515" : "#ffffff";
