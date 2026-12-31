@@ -93,7 +93,7 @@ export default class Pido extends View {
         .child(h_flex().flex_1().min_w(0).gap(6).justify_end().items_center().text_size(12).text_color(t.dim)
           .when(orch, (el) => el.child(h_flex().gap(4).items_center().child(div().w(7).h(7).rounded(4).bg(tone(t, orch.status))).child(orch.status))))
         .when(!orch, (el) => el.child(div().text_size(11).text_color(t.dim).child("no Orchestrator agent"))))
-      .child(h_flex().flex_1().min_h(0).child(
+      .child(h_flex().flex_1().min_h(0).items_stretch().child(
         v_flex().flex_1().min_w(0).min_h(0).border_r(1).border_color(t.border)
           .child(h_flex().flex_none().px(10).py(6).items_center().justify_between().child(div().text_size(11.5).font_medium().text_color(t.muted).child(`Agents · ${list.length}`)).child(this.summary(t, list)))
           .child(v_flex().id("pido-agents").flex_1().min_h(0).overflow_y_scrollbar().px(4).pb(4).gap(1)
