@@ -15,7 +15,7 @@ herdr-app check "$DEST"
 
 if ! herdr-app ls | grep -q '"name": "pido"'; then
   herdr-app do space.new --name pido --folder "$HOME" --argv '["claude"]' \
-    --task "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here; you delegate work to worker agents in every space with the orchestrator CLI. Reply ready when loaded." \
+    --task "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here. HARD RULE: you never execute work yourself (no edits, ssh, git, builds, tests) — every task, even one file, must start a brand-new worker with `orchestrator spawn` in that project's space. Reply ready when loaded." \
     --focus false
 fi
 echo "pido installed: mod at $DEST, skill at $SKILLS, space pido ready."

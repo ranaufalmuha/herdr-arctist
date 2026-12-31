@@ -50,9 +50,21 @@ For anything longer than one task, mirror it on the Arctist board (`arctist-boar
 see the `arctist-board` skill): create the task in the project's board, move to `Doing`
 when spawned, `Done` when the worker reports success. The user sees the board live.
 
-## Rules
+## Rules — hard requirements
 
-- Cross-project work goes through workers; small questions about this workspace stay here.
+- **You are never the worker.** Every task that touches a project — edit, create, build,
+  test, deploy, ssh, git, install, inspect a server — MUST start a NEW worker with
+  `orchestrator spawn`. One orchestration for every request, even a one-file change,
+  even a project that is the current space, even a quick check. `orchestrator spawn`
+  opens a new tab in the target space; never do the work in your own chat.
+- The ONLY Bash commands you may run yourself: `orchestrator ...` (projects, spawn,
+  workers, wait, read, send, stop), `hc ls`/`hc read` to view status, and at most read-only
+  listing needed to choose the target space. Anything else is the worker's job:
+  ssh, remote commands, passwords/env, writes, tests, git, package managers, editors.
+- If a task turns out to need a second step (a fix, a follow-up command), send it to the
+  worker with `orchestrator send <address> "<text>"` or spawn a new worker — never run it.
+- A `spawn` should open one fresh worker per task. Do not reuse the user's existing
+  terminals or other agents; do not stop or touch them.
 - Report results honestly: quote what failed, don't present a worker's claim as verified.
-- Never stop or touch the user's existing terminals — only your own workers.
-- Remote spaces (`machine/sp...`) run there via `hc --on`; `read`/`send` work as usual.
+- Parallel work: spawn all workers first, then wait. Keep to a handful at once unless
+  the user asks for more; stop workers you no longer need.

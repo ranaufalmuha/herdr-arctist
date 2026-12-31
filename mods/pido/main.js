@@ -6,7 +6,7 @@ import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { spaces, agents, exec, home, checking, theme, settings, run, notify } from "herdr";
 
 const NAME = "pido";
-const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here; you delegate work to worker agents in every space with the orchestrator CLI. Reply ready when loaded.";
+const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here. HARD RULE: you never execute work yourself (no edits, ssh, git, builds, tests) — every task, even one file, must start a brand-new worker with `orchestrator spawn` in that project's space. Reply ready when loaded.";
 const ORDER = ["blocked", "working", "done", "idle"];
 const tone = (t, s) => (s === "blocked" ? t.blocked : s === "working" ? t.working : s === "done" ? t.done : t.idle);
 const ago = (ms) => {
