@@ -6,6 +6,7 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 
 - `mods/arctist-notes/` — the Herdr Notes mod: one markdown note per space.
 - `mods/arctist-board/` — the Herdr Board mod: kanban board, per-task agents and chat drawer.
+- `mods/pido/` — orchestrator panel: live status of every space and agent (working / blocked / done / idle) and a chat box to the Orchestrator agent; the harness skill lives in `mods/pido/SKILL.md`.
 - `mods/arctist-files/` — the one Files panel: Material Icon Theme icons, git state and counts, branch row, search, keyboard nav, date/size column, previews, Claude activity (`bridge.ts`), and opening files in the Editor pane (`open.js`). Merged from cybertron288's `arctist-files` and `filetree` mods (MIT/Apache-2.0).
 - `mcp/server.mjs` — MCP server (`arctist-board`) so agents can read and edit the same board files.
 - `skills/arctist-board/SKILL.md` — skill notes for using the board tools.
@@ -16,13 +17,15 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 ```sh
 cp -R mods/arctist-notes ~/.config/herdr-app/mods/arctist-notes
 cp -R mods/arctist-board ~/.config/herdr-app/mods/arctist-board
+cp -R mods/pido ~/.config/herdr-app/mods/pido
 cp -R mods/arctist-files ~/.config/herdr-app/mods/arctist-files
 herdr-app check ~/.config/herdr-app/mods/arctist-notes
 herdr-app check ~/.config/herdr-app/mods/arctist-board
+herdr-app check ~/.config/herdr-app/mods/pido
 herdr-app check ~/.config/herdr-app/mods/arctist-files
 ```
 
-In a layout's `panel-body` stack add blocks `{ "id": "arctist-notes", "type": "block", "content": { "mod": "arctist-notes" } }` and `{ "id": "arctist-board", "type": "block", "content": { "mod": "arctist-board" } }`.
+In a layout's `panel-body` stack add `{ "id": "pido", "type": "block", "content": { "mod": "pido" } }`, blocks `{ "id": "arctist-notes", "type": "block", "content": { "mod": "arctist-notes" } }` and `{ "id": "arctist-board", "type": "block", "content": { "mod": "arctist-board" } }`.
 
 The vault defaults to `~/Documents/Obsidian Vault/Herdr` and can be changed in the gear settings. Each board file is `Boards/<slug>.md`; each space's file mapping is in Herdr's shared `space.notes`.
 
@@ -53,6 +56,7 @@ Any agent with shell access can use the same operations through `bin/arctist-boa
 
 ## Credits
 
+- `mods/pido/` — orchestrator panel: live status of every space and agent (working / blocked / done / idle) and a chat box to the Orchestrator agent; the harness skill lives in `mods/pido/SKILL.md`.
 - `mods/arctist-files/` — merge of `arctist-files` and `filetree` by [cybertron288](https://github.com/cybertron288/herdr-mods), based on Herdr's shipped `files` mod (Apache-2.0, https://github.com/herdrdev/herdr-app); `filetree` is a port of claude-code-filetree by Kurt Buhler (MIT).
 - File and folder icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) 5.40.0, © 2025 Material Extensions, MIT. Licence text: `mods/arctist-files/LICENSE-material-icon-theme.txt`.
 - Chevron icons: Lucide (ISC).
