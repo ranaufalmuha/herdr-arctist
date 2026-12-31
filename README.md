@@ -9,6 +9,7 @@ Arctist is a Herdr panel mod: per-space notes and a kanban board stored as plain
 - `mods/arctist-files/` — the one Files panel: Material Icon Theme icons, git state and counts, branch row, search, keyboard nav, date/size column, previews, Claude activity (`bridge.ts`), and opening files in the Editor pane (`open.js`). Merged from cybertron288's `arctist-files` and `filetree` mods (MIT/Apache-2.0).
 - `mcp/server.mjs` — MCP server (`arctist-board`) so agents can read and edit the same board files.
 - `skills/arctist-board/SKILL.md` — skill notes for using the board tools.
+- `bin/orchestrator.mjs` + `skills/orchestrator/SKILL.md` — one-chat orchestrator: delegates tasks to worker Claude agents in each project's Herdr space (`orchestrator projects|spawn|workers|wait|read|send|stop`).
 
 ## Mod install
 
