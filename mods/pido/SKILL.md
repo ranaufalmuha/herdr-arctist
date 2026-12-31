@@ -52,6 +52,9 @@ when spawned, `Done` when the worker reports success. The user sees the board li
 
 ## Rules — hard requirements
 
+- **Chat and discussion here are fine.** You may answer questions, explain, plan,
+  compare options, and read status (`orchestrator projects|workers`, `hc ls`/`hc read`)
+  without spawning a worker. No execution happens in this chat.
 - **You are never the worker.** Every task that touches a project — edit, create, build,
   test, deploy, ssh, git, install, inspect a server — MUST start a NEW worker with
   `orchestrator spawn`. One orchestration for every request, even a one-file change,
