@@ -30,6 +30,12 @@ function projects() {
   if (Array.isArray(saved)) return saved;
   return spaces().filter((s) => s.name !== "pido").map((s) => ({ id: s.id, name: s.name, folder: s.folder ?? null }));
 }
+// Freeze the first-run seed into shared state so deleting a space never drops its project.
+function seedProjects() {
+  if (Array.isArray(shared(PROJECTS))) return;
+  const seed = projects();
+  if (seed.length) setShared(PROJECTS, seed);
+}
 const spaceFor = (p, all = spaces()) => all.find((s) => s.id === p.id) ?? (p.folder ? all.find((s) => s.folder === p.folder) : null) ?? null;
 const fillOf = (t, p) => {
   const c = (shared("space.colors") ?? {})[p.id] ?? p.color;
@@ -118,6 +124,7 @@ function orchestrator() {
 
 export default class Pido extends View {
   init(_props, cx) {
+    seedProjects();
     this.modal = props()?.pidoModal ?? null;
     if (this.modal) {
       this.handle = cx.focus_handle();
@@ -135,6 +142,7 @@ export default class Pido extends View {
         cx.timer.after(400, () => this.nameInput.focus());
       } else {
         const p = projects().find((x) => x.id === this.modal.id);
+        this.armedDelete = false;
         this.savedRun = p?.run ?? "";
         if (this.savedRun) this.runInput.set_value(this.savedRun);
         this.scanHosts(cx);
@@ -193,7 +201,7 @@ export default class Pido extends View {
       .border_color(primary ? (t.solid ?? t.accent) : (t.input ?? t.border))
       .bg(primary ? (t.solid ?? t.accent) : t.raised)
       .text_color(primary ? (t.solid_foreground ?? t.accent_foreground) : t.foreground)
-      .text_size(12).cursor_pointer().hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
+      .text_size(12).cursor_pointer().hover((s) => s.opacity(0.88)).on_click((_e, cx) => onClick(cx)).child(label);
   }
 
   modalField(t, id, state) {
@@ -251,7 +259,14 @@ export default class Pido extends View {
             .child(div().flex_none().text_size(11).text_color(t.dim).child(h.cmd ?? ""))))
           : div().text_size(12).text_color(t.dim).child(p.folder ? "No local host running for this folder" : "No folder set — add one to detect local hosts"))
       .child(div().flex_1())
-      .child(h_flex().justify_end().gap(8)
+      .child(h_flex().items_center().gap(8)
+        .child(this.modalButton(t, "pido-delete-project", this.armedDelete ? "Confirm delete" : "Delete", false, (cx) => {
+          if (!this.armedDelete) { this.armedDelete = true; cx.notify(); return; }
+          setShared(PROJECTS, projects().filter((x) => x.id !== p.id));
+          close();
+          notify({ title: "Project removed", body: p.name, level: "info", timeout: 2000 });
+        }))
+        .child(div().flex_1())
         .when(Boolean(s), (el) => el.child(this.modalButton(t, "pido-open-space", "Open space", false, () => { close(); run("space.select", { id: s.id }); })))
         .child(this.modalButton(t, "pido-refresh-hosts", "Refresh", false, () => this.scanHosts(cx)))
         .child(this.modalButton(t, "pido-close-project", "Close", true, close))));
