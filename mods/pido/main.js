@@ -255,7 +255,7 @@ export default class Pido extends View {
     const list = projects();
     return v_flex().id("pido-projects").w(46).flex_none().min_h(0).border_l(1).border_color(t.border)
       .bg(t.chrome).items_center().gap(5).py(6)
-      .child(div().id("pido-project-add").size(30).flex_none().rounded(8).items_center().justify_center()
+      .child(h_flex().id("pido-project-add").size(30).flex_none().rounded(8).items_center().justify_center()
         .border_1().border_color(t.border).text_size(16).text_color(t.muted).cursor_pointer()
         .hover((h) => h.bg(t.hover))
         .tooltip("Add project")
