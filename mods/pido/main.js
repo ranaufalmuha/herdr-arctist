@@ -1,7 +1,7 @@
 // pido: project rail (Discord-style) + Pido chat. Click an initial to jump to that project's space.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared } from "herdr";
+import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared, props } from "herdr";
 
 const NAME = "pido";
 const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here. HARD RULE: you never execute work yourself (no edits, ssh, git, builds, tests) — every task, even one file, must start a brand-new worker with `orchestrator spawn` in that project's space. Reply ready when loaded.";
@@ -126,7 +126,10 @@ export default class Pido extends View {
 
   render(cx) {
     const t = theme(), R = 7;
-    const list = agents(), all = spaces();
+    const all = spaces();
+    // Layout block with props.railOnly: only the project rail, for a permanent right-edge bar.
+    if (props()?.railOnly) return v_flex().id(NAME).size_full().min_h(0).bg(t.chrome).child(this.rail(t, all));
+    const list = agents();
     const orch = orchestrator();
     if (!orch) this.ensure(cx);
     const key = orch ? `${orch.address}:${orch.status}:${orch.since}:${orch.seq}` : "";

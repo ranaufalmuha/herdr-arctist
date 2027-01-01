@@ -27,6 +27,8 @@ herdr-app check ~/.config/herdr-app/mods/arctist-files
 
 In a layout's `panel-body` stack add `{ "id": "pido", "type": "block", "content": { "mod": "pido" } }`, blocks `{ "id": "arctist-notes", "type": "block", "content": { "mod": "arctist-notes" } }` and `{ "id": "arctist-board", "type": "block", "content": { "mod": "arctist-board" } }`.
 
+For a permanent Discord-style right-edge project rail, append to the layout's root `children`: `{ "id": "project-rail", "type": "block", "content": { "mod": "pido", "props": { "railOnly": true } }, "min": 46, "max": 46, "size": { "px": 46 } }`. Each initial reflects a space's status (dot) and selected space (accent border); click to jump to that project's space.
+
 The vault defaults to `~/Documents/Obsidian Vault/Herdr` and can be changed in the gear settings. Each board file is `Boards/<slug>.md`; each space's file mapping is in Herdr's shared `space.notes`.
 
 ## Board behaviour
