@@ -27,7 +27,9 @@ herdr-app check ~/.config/herdr-app/mods/arctist-files
 
 In a layout's `panel-body` stack add `{ "id": "pido", "type": "block", "content": { "mod": "pido" } }`, blocks `{ "id": "arctist-notes", "type": "block", "content": { "mod": "arctist-notes" } }` and `{ "id": "arctist-board", "type": "block", "content": { "mod": "arctist-board" } }`.
 
-For a permanent Discord-style right-edge project rail, append to the layout's root `children`: `{ "id": "project-rail", "type": "block", "content": { "mod": "pido", "props": { "railOnly": true } }, "min": 46, "max": 46, "size": { "px": 46 } }`. Each initial reflects a space's status (dot) and selected space (accent border); click to jump to that project's space.
+For a permanent Discord-style right-edge project rail, append to the layout's root `children`: `{ "id": "project-rail", "type": "block", "content": { "mod": "pido", "props": { "railOnly": true } }, "min": 46, "max": 46, "size": { "px": 46 } }`.
+
+The rail lists tracked projects (saved in shared state under `pido.projects`), not only spaces. `+` adds a project by name and optional folder; clicking an initial opens a small modal showing its running local listening hosts (e.g. `http://localhost:3000`, matched by process cwd) plus an optional "Open space" button when a Herdr space exists. `orchestrator projects` includes these projects so Pido can spawn workers for them too.
 
 The vault defaults to `~/Documents/Obsidian Vault/Herdr` and can be changed in the gear settings. Each board file is `Boards/<slug>.md`; each space's file mapping is in Herdr's shared `space.notes`.
 

@@ -1,12 +1,15 @@
-// pido: project rail (Discord-style) + Pido chat. Click an initial to jump to that project's space.
+// pido: project rail (Discord-style) + Pido chat. Projects are a list of their own (no
+// Herdr space needed); click one to see its running local hosts, or + to add a project.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared, props } from "herdr";
+import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared, setShared, props, openOverlay, closeOverlay, pickFolder } from "herdr";
 
 const NAME = "pido";
+const PROJECTS = "pido.projects";
 const PROMPT = "You are Pido, the orchestrator and harness of this Herdr desktop, not a worker. Read ~/.claude/skills/pido/SKILL.md and follow it: I chat only with you here. HARD RULE: you never execute work yourself (no edits, ssh, git, builds, tests) — every task, even one file, must start a brand-new worker with `orchestrator spawn` in that project's space. Reply ready when loaded.";
 const ORDER = ["blocked", "working", "done", "idle"];
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const PALETTE = ["#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a", "#c9a227", "#4aa8d8"];
 const tone = (t, s) => (s === "blocked" ? t.blocked : s === "working" ? t.working : s === "done" ? t.done : t.idle);
 const ago = (ms) => {
   if (!ms) return "";
@@ -19,10 +22,62 @@ const ink = (fill) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16));
   return (299 * r + 587 * g + 114 * b > 155000) ? "#151515" : "#ffffff";
 };
-const fillOf = (t, id) => {
-  const c = (shared("space.colors") ?? {})[id] ?? "ansi6";
-  return /^#[0-9a-f]{6}$/i.test(c) ? c : (MARK[c] ?? t[c] ?? MARK.ansi6);
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7);
+// Projects live in shared state, independent of spaces; before the first save they start
+// from today's spaces so nothing disappears on upgrade.
+function projects() {
+  const saved = shared(PROJECTS);
+  if (Array.isArray(saved)) return saved;
+  return spaces().filter((s) => s.name !== "pido").map((s) => ({ id: s.id, name: s.name, folder: s.folder ?? null }));
+}
+const spaceFor = (p, all = spaces()) => all.find((s) => s.id === p.id) ?? (p.folder ? all.find((s) => s.folder === p.folder) : null) ?? null;
+const fillOf = (t, p) => {
+  const c = (shared("space.colors") ?? {})[p.id] ?? p.color;
+  if (/^#[0-9a-f]{6}$/i.test(c ?? "")) return c;
+  if (c && MARK[c]) return MARK[c];
+  if (c && t[c]) return t[c];
+  return PALETTE[hash(p.id ?? p.name) % PALETTE.length];
 };
+
+// Local listening hosts whose process cwd is the project folder (or under it).
+async function hostsOf(folder) {
+  const root = String(folder ?? "").replace(/\/+$/, "");
+  if (!root) return [];
+  const r = await exec("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"], { timeout: 8000 }).catch(() => null);
+  if (!r?.stdout) return [];
+  const procs = new Map();
+  let pid = null;
+  for (const line of r.stdout.split("\n")) {
+    if (line[0] === "p") { pid = line.slice(1); procs.set(pid, { ports: new Set(), cmd: "" }); }
+    else if (line[0] === "c" && pid) { const e = procs.get(pid); if (e && !e.cmd) e.cmd = line.slice(1); }
+    else if (line[0] === "n" && pid) {
+      const m = line.match(/:(\d+)$/);
+      if (m) procs.get(pid)?.ports.add(Number(m[1]));
+    }
+  }
+  const ids = [...procs.keys()];
+  if (!ids.length) return [];
+  const c = await exec("lsof", ["-a", "-d", "cwd", "-p", ids.join(","), "-Fn"], { timeout: 8000 }).catch(() => null);
+  const cwdOf = new Map();
+  let cp = null;
+  for (const line of (c?.stdout ?? "").split("\n")) {
+    if (line[0] === "p") cp = line.slice(1);
+    else if (line[0] === "n" && cp) cwdOf.set(cp, line.slice(1));
+  }
+  const seen = new Set(), out = [];
+  for (const [id, info] of procs) {
+    const dir = cwdOf.get(id);
+    if (!dir || !(dir === root || dir.startsWith(root + "/"))) continue;
+    for (const port of info.ports) {
+      if (seen.has(port)) continue;
+      seen.add(port);
+      out.push({ port, cmd: info.cmd, url: `http://localhost:${port}` });
+    }
+  }
+  return out.sort((a, b) => a.port - b.port);
+}
+// ponytail: local listeners matched by cwd only; add manual URL/port matching or remote
+// hosts when projects need it. Profile editing (image/icon/name) joins the same modal later.
 
 function orchestrator() {
   const list = agents();
@@ -31,12 +86,125 @@ function orchestrator() {
 
 export default class Pido extends View {
   init(_props, cx) {
+    this.modal = props()?.pidoModal ?? null;
+    if (this.modal) {
+      this.handle = cx.focus_handle();
+      this.handle.focus();
+      this.hosts = null;
+      this.scanning = false;
+      if (this.modal.mode === "add") {
+        this.nameInput = InputState.new({ placeholder: "Project name" });
+        this.folderInput = InputState.new({ placeholder: "/path/to/project (optional)" });
+        this.nameInput.on("submit", (_e, cx) => this.saveProject());
+        this.folderInput.on("submit", (_e, cx) => this.saveProject());
+        this.nameInput.focus();
+        cx.timer.after(400, () => this.nameInput.focus());
+      } else {
+        this.scanHosts(cx);
+        cx.timer.every(3000, (cx) => { if (!this.scanning) this.scanHosts(cx); });
+      }
+      return;
+    }
     this.screen = "";
     this.screenKey = null;
     this.error = null;
     this.input = InputState.new({ placeholder: "Message Pido…" });
     this.input.on("submit", (_e, cx) => this.send(cx));
     this.ensure(cx);
+  }
+
+  scanHosts(cx) {
+    const p = projects().find((x) => x.id === this.modal?.id);
+    if (!p) { this.hosts = []; return; }
+    this.scanning = true;
+    cx.spawn(async (cx) => {
+      this.hosts = await hostsOf(p.folder).catch(() => []);
+      this.scanning = false;
+      cx.notify();
+    });
+  }
+
+  saveProject() {
+    const name = this.nameInput.value().trim();
+    let folder = this.folderInput.value().trim();
+    if (folder.startsWith("~")) folder = home() + folder.slice(1);
+    folder = folder.replace(/\/+$/, "");
+    if (!name && !folder) return;
+    const p = { id: `p_${Date.now().toString(36)}`, name: name || folder.split("/").pop() || "Project", folder: folder || null };
+    setShared(PROJECTS, [...projects(), p]);
+    const overlay = props()?.overlay;
+    if (overlay) closeOverlay(overlay);
+  }
+
+  pickFolder(cx) {
+    cx.spawn(async (cx) => {
+      const dir = await pickFolder({ prompt: "Choose project folder" }).catch(() => null);
+      if (dir) {
+        this.folderInput.set_value(dir);
+        if (!this.nameInput.value().trim()) this.nameInput.set_value(dir.split("/").pop() ?? dir);
+      }
+      cx.notify();
+    });
+  }
+
+  modalButton(t, id, label, primary, onClick) {
+    return h_flex().id(id).h(30).px(12).flex_none().items_center().rounded(8).border_1()
+      .border_color(primary ? (t.solid ?? t.accent) : (t.input ?? t.border))
+      .bg(primary ? (t.solid ?? t.accent) : t.raised)
+      .text_color(primary ? (t.solid_foreground ?? t.accent_foreground) : t.foreground)
+      .text_size(12).cursor_pointer().hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
+  }
+
+  modalField(t, id, state) {
+    return h_flex().id(id).h(34).px(10).items_center().rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.input ?? t.border)
+      .child(Input.new(state).flex_1().h_full().text_size(12).text_color(t.foreground));
+  }
+
+  renderModal(cx) {
+    const t = theme(), m = this.modal;
+    const close = () => { const id = props()?.overlay; if (id) closeOverlay(id); };
+    const shell = (id, body) => v_flex().id(id).track_focus(this.handle)
+      .on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
+      .size_full().min_h(0).p(16).gap(10).rounded(8).bg(t.popover).text_size(13).text_color(t.foreground).child(body);
+    if (m.mode === "add") {
+      return shell("pido-add-project", v_flex().size_full().gap(10).items_stretch()
+        .child(h_flex().items_center().child(div().flex_1().text_size(14).font_semibold().child("Add project")).child(div().text_size(11).text_color(t.dim).child("Esc")))
+        .child(this.modalField(t, "pido-add-name", this.nameInput))
+        .child(h_flex().gap(6).items_center()
+          .child(this.modalField(t, "pido-add-folder", this.folderInput).flex_1())
+          .child(this.modalButton(t, "pido-pick-folder", "Pick…", false, () => this.pickFolder(cx))))
+        .child(div().text_size(11).text_color(t.dim).child("No Herdr space needed. The folder lets Pido spot local hosts like localhost:3000."))
+        .child(div().flex_1())
+        .child(h_flex().justify_end().gap(8)
+          .child(this.modalButton(t, "pido-add-cancel", "Cancel", false, close))
+          .child(this.modalButton(t, "pido-add-save", "Add", true, () => this.saveProject()))));
+    }
+    const p = projects().find((x) => x.id === m.id);
+    if (!p) return shell("pido-project-missing", div().text_color(t.dim).child("This project is gone."));
+    const s = spaceFor(p);
+    const fill = fillOf(t, p);
+    const hosts = this.hosts;
+    return shell("pido-project", v_flex().size_full().gap(10).items_stretch()
+      .child(h_flex().gap(10).items_center()
+        .child(h_flex().size(34).flex_none().rounded(8).items_center().justify_center().bg(fill).text_color(ink(fill)).text_size(14).font_bold().child(initial(p.name)))
+        .child(div().flex_1().min_w(0)
+          .child(div().truncate().font_semibold().child(p.name))
+          .when(Boolean(p.folder), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(p.folder))))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")))
+      .child(div().text_size(11.5).font_medium().text_color(t.muted).child("Running hosts"))
+      .child(hosts === null
+        ? div().text_size(12).text_color(t.dim).child("Checking…")
+        : hosts.length
+          ? v_flex().gap(4).children(hosts.map((h) => h_flex().id(`pido-host-${h.port}`).gap(7).items_center()
+            .child(div().size(7).rounded(4).flex_none().bg(tone(t, "done")))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(h.url))
+            .child(div().flex_none().text_size(11).text_color(t.dim).child(h.cmd ?? ""))))
+          : div().text_size(12).text_color(t.dim).child(p.folder ? "No local host running for this folder" : "No folder set — add one to detect local hosts"))
+      .child(div().flex_1())
+      .child(h_flex().justify_end().gap(8)
+        .when(Boolean(s), (el) => el.child(this.modalButton(t, "pido-open-space", "Open space", false, () => { close(); run("space.select", { id: s.id }); })))
+        .child(this.modalButton(t, "pido-refresh-hosts", "Refresh", false, () => this.scanHosts(cx)))
+        .child(this.modalButton(t, "pido-close-project", "Close", true, close))));
   }
 
   // Installing/showing pido gives it its space: "pido" with a Claude orchestrator.
@@ -82,26 +250,34 @@ export default class Pido extends View {
     });
   }
 
-  // Narrow right rail of every project (space) as initials, Discord-bar style.
+  // Narrow right rail of every tracked project as initials, Discord-bar style.
   rail(t, all) {
-    const projects = all.filter((s) => s.name !== "pido");
+    const list = projects();
     return v_flex().id("pido-projects").w(46).flex_none().min_h(0).border_l(1).border_color(t.border)
       .bg(t.chrome).items_center().gap(5).py(6)
+      .child(div().id("pido-project-add").size(30).flex_none().rounded(8).items_center().justify_center()
+        .border_1().border_color(t.border).text_size(16).text_color(t.muted).cursor_pointer()
+        .hover((h) => h.bg(t.hover))
+        .tooltip("Add project")
+        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: NAME, kind: "dialog", width: 340, height: 210, props: { pidoModal: { mode: "add" } } }); })
+        .child("+"))
       .child(v_flex().id("pido-project-list").flex_1().min_h(0).overflow_y_scrollbar().items_center().gap(5).pb(4)
-      .children(projects.map((s) => {
-        const fill = fillOf(t, s.id);
-        const urgent = s.status === "blocked" || s.status === "working" || s.status === "done";
-        const active = s.active;
-        return h_flex().id(`pido-project-${s.id}`).size(32).flex_none().rounded(8).items_center().justify_center()
-          .bg(fill).opacity(s.status ? 1 : 0.5)
-          .border(active ? 2 : 1).border_color(active ? t.accent : (urgent ? tone(t, s.status) : t.border))
+      .children(list.map((p) => {
+        const fill = fillOf(t, p);
+        const s = spaceFor(p, all);
+        const status = s?.status;
+        const urgent = status === "blocked" || status === "working" || status === "done";
+        const active = s?.active;
+        return h_flex().id(`pido-project-${p.id}`).size(32).flex_none().rounded(8).items_center().justify_center()
+          .bg(fill).opacity(status ? 1 : 0.72)
+          .border(active ? 2 : 1).border_color(active ? t.accent : (urgent ? tone(t, status) : t.border))
           .text_size(13).font_bold().text_color(ink(fill))
           .cursor_pointer().hover((h) => h.opacity(1))
-          .tooltip(`${s.name}${s.machine ? ` · ${s.machine}` : ""}${s.status ? ` · ${s.status}` : ""}`)
-          .on_click(() => run("space.select", { id: s.id }))
-          .child(initial(s.name))
+          .tooltip(`${p.name}${p.folder ? ` · ${p.folder}` : ""}${status ? ` · ${status}` : ""}`)
+          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: NAME, kind: "dialog", width: 340, height: 250, props: { pidoModal: { id: p.id } } }); })
+          .child(initial(p.name))
           .when(urgent, (el) => el.child(div().absolute().right(-2).bottom(-2).size(8).rounded(4)
-            .border_1().border_color(t.chrome).bg(tone(t, s.status))));
+            .border_1().border_color(t.chrome).bg(tone(t, status))));
       })));
   }
 
@@ -126,6 +302,7 @@ export default class Pido extends View {
 
   render(cx) {
     const t = theme(), R = 7;
+    if (this.modal) return this.renderModal(cx);
     const all = spaces();
     // Layout block with props.railOnly: only the project rail, for a permanent right-edge bar.
     if (props()?.railOnly) return v_flex().id(NAME).size_full().min_h(0).bg(t.chrome).child(this.rail(t, all));

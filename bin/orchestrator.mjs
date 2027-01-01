@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // orchestrator: delegate work from this chat to worker agents across Herdr spaces.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" });
@@ -8,6 +9,23 @@ const runLive = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 
 function spaces() {
   return JSON.parse(run("herdr-app", ["ls"])).spaces ?? [];
+}
+
+// Projects tracked by the pido mod (shared state), independent of spaces.
+function trackedProjects() {
+  try {
+    const home = process.env.HERDR_APP_HOME || `${process.env.HOME}/.config/herdr-app`;
+    const saved = JSON.parse(readFileSync(`${home}/shared.json`, "utf8"))["pido.projects"];
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
+
+// Every space plus tracked projects that don't map to a space (by id or folder).
+function projects() {
+  const all = spaces();
+  const extra = trackedProjects().filter((p) => !all.some((s) => s.id === p.id || (p.folder && s.folder === p.folder)))
+    .map((p) => ({ id: p.id, name: p.name, folder: p.folder ?? "", project: true }));
+  return [...all, ...extra];
 }
 
 function findSpace(target) {
@@ -24,6 +42,9 @@ function ensureSpace(target) {
   const space = findSpace(target);
   if (space) return space;
   if (!target.startsWith("/") && !target.startsWith("~") && !target.startsWith(".")) {
+    // A pido-tracked project with a folder but no space yet: spawn in its folder.
+    const p = trackedProjects().find((x) => x.id === target || x.name === target);
+    if (p?.folder) return ensureSpace(p.folder);
     throw new Error(`No space matches "${target}". Try: orchestrator projects`);
   }
   const folder = target.startsWith("~") ? resolve(process.env.HOME, target.slice(2)) : resolve(target);
@@ -47,9 +68,9 @@ function flag(args, name, fallback) {
 const [cmd, ...args] = process.argv.slice(2);
 
 if (cmd === "projects") {
-  const all = spaces();
+  const all = projects();
   if (args.includes("--json")) console.log(JSON.stringify(all, null, 2));
-  else for (const s of all) console.log(`${s.id}\t${s.name}\t${s.folder ?? ""}`);
+  else for (const s of all) console.log(`${s.id}\t${s.name}\t${s.folder ?? ""}${s.project ? "\t(project)" : ""}`);
 } else if (cmd === "spawn") {
   const name = flag(args, "name", null);
   const agent = flag(args, "agent", "claude");
@@ -102,7 +123,7 @@ if (cmd === "projects") {
 } else {
   console.log(`usage: orchestrator <command>
 
-  projects [--json]                       list Herdr spaces (id, name, folder)
+  projects [--json]                       list Herdr spaces + pido projects (id, name, folder)
   spawn <space|folder> <task> [--name]    start a worker agent in that space
         [--agent claude] [--fg]           (creates the space when given a new folder)
   workers [--json]                        your workers: address, name, status, turn, cwd
