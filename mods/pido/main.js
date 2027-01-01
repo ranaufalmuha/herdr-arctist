@@ -2,7 +2,7 @@
 // Herdr space needed); click one to see its running local hosts, or + to add a project.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared, setShared, props, openOverlay, closeOverlay, pickFolder } from "herdr";
+import { spaces, agents, exec, home, checking, theme, settings, run, notify, shared, setShared, props, openOverlay, closeOverlay, pickFolder, readTextFile } from "herdr";
 
 const NAME = "pido";
 const PROJECTS = "pido.projects";
@@ -79,6 +79,38 @@ async function hostsOf(folder) {
 // ponytail: local listeners matched by cwd only; add manual URL/port matching or remote
 // hosts when projects need it. Profile editing (image/icon/name) joins the same modal later.
 
+const readOrNull = (path) => readTextFile(path).catch(() => null);
+// How to start a project, from its own files: package.json script, compose, or Makefile.
+async function detectRun(folder) {
+  const root = String(folder ?? "").replace(/\/+$/, "");
+  if (!root) return "";
+  const pkg = await readOrNull(`${root}/package.json`);
+  if (pkg) {
+    try {
+      const scripts = JSON.parse(pkg).scripts ?? {};
+      const script = ["dev", "start", "serve", "preview"].find((s) => scripts[s]);
+      if (script) {
+        const pm = (await readOrNull(`${root}/pnpm-lock.yaml`)) !== null ? "pnpm"
+          : (await readOrNull(`${root}/yarn.lock`)) !== null ? "yarn"
+          : ((await readOrNull(`${root}/bun.lock`)) !== null || (await readOrNull(`${root}/bun.lockb`)) !== null) ? "bun"
+          : "npm";
+        return pm === "npm" ? (script === "start" ? "npm start" : `npm run ${script}`)
+          : pm === "bun" ? `bun run ${script}` : `${pm} ${script}`;
+      }
+    } catch {}
+  }
+  for (const f of ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"]) {
+    if ((await readOrNull(`${root}/${f}`)) !== null) return "docker compose up";
+  }
+  const make = await readOrNull(`${root}/Makefile`);
+  const target = make?.match(/^(dev|run|start):/m)?.[1];
+  if (target) return `make ${target}`;
+  return "";
+}
+function updateProject(id, patch) {
+  setShared(PROJECTS, projects().map((p) => (p.id === id ? { ...p, ...patch } : p)));
+}
+
 function orchestrator() {
   const list = agents();
   return list.find((a) => a.space_name === "pido") ?? list.find((a) => a.space_name === "Orchestrator") ?? null;
@@ -92,6 +124,8 @@ export default class Pido extends View {
       this.handle.focus();
       this.hosts = null;
       this.scanning = false;
+      this.runCmd = null;
+      this.runInput = InputState.new({ placeholder: "How to run this project (e.g. npm run dev)" });
       if (this.modal.mode === "add") {
         this.nameInput = InputState.new({ placeholder: "Project name" });
         this.folderInput = InputState.new({ placeholder: "/path/to/project (optional)" });
@@ -100,7 +134,14 @@ export default class Pido extends View {
         this.nameInput.focus();
         cx.timer.after(400, () => this.nameInput.focus());
       } else {
+        const p = projects().find((x) => x.id === this.modal.id);
+        this.savedRun = p?.run ?? "";
+        if (this.savedRun) this.runInput.set_value(this.savedRun);
         this.scanHosts(cx);
+        cx.spawn(async (cx) => {
+          this.runCmd = await detectRun(p?.folder).catch(() => "");
+          cx.notify();
+        });
         cx.timer.every(3000, (cx) => { if (!this.scanning) this.scanHosts(cx); });
       }
       return;
@@ -130,7 +171,7 @@ export default class Pido extends View {
     if (folder.startsWith("~")) folder = home() + folder.slice(1);
     folder = folder.replace(/\/+$/, "");
     if (!name && !folder) return;
-    const p = { id: `p_${Date.now().toString(36)}`, name: name || folder.split("/").pop() || "Project", folder: folder || null };
+    const p = { id: `p_${Date.now().toString(36)}`, name: name || folder.split("/").pop() || "Project", folder: folder || null, run: "" };
     setShared(PROJECTS, [...projects(), p]);
     const overlay = props()?.overlay;
     if (overlay) closeOverlay(overlay);
@@ -191,6 +232,15 @@ export default class Pido extends View {
           .child(div().truncate().font_semibold().child(p.name))
           .when(Boolean(p.folder), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(p.folder))))
         .child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")))
+      .child(div().text_size(11.5).font_medium().text_color(t.muted).child("How to run"))
+      .child(h_flex().gap(6).items_center()
+        .child(this.modalField(t, "pido-run", this.runInput).flex_1())
+        .child(this.modalButton(t, "pido-run-save", "Save", false, () => {
+          updateProject(p.id, { run: this.runInput.value().trim() });
+          notify({ title: "Saved run command", body: this.runInput.value().trim() || "cleared", level: "info", timeout: 2000 });
+        })))
+      .child(div().text_size(11).text_color(t.dim)
+        .child(this.runCmd === null ? "Detecting…" : `Detected from files: ${this.runCmd || "none"} — saved value is what AI reads`))
       .child(div().text_size(11.5).font_medium().text_color(t.muted).child("Running hosts"))
       .child(hosts === null
         ? div().text_size(12).text_color(t.dim).child("Checking…")
@@ -274,7 +324,7 @@ export default class Pido extends View {
           .text_size(13).font_bold().text_color(ink(fill))
           .cursor_pointer().hover((h) => h.opacity(1))
           .tooltip(`${p.name}${p.folder ? ` · ${p.folder}` : ""}${status ? ` · ${status}` : ""}`)
-          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: NAME, kind: "dialog", width: 340, height: 250, props: { pidoModal: { id: p.id } } }); })
+          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: NAME, kind: "dialog", width: 360, height: 340, props: { pidoModal: { id: p.id } } }); })
           .child(initial(p.name))
           .when(urgent, (el) => el.child(div().absolute().right(-2).bottom(-2).size(8).rounded(4)
             .border_1().border_color(t.chrome).bg(tone(t, status))));

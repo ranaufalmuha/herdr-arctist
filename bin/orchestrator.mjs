@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // orchestrator: delegate work from this chat to worker agents across Herdr spaces.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" });
@@ -20,12 +20,41 @@ function trackedProjects() {
   } catch { return []; }
 }
 
-// Every space plus tracked projects that don't map to a space (by id or folder).
+// How to start a project, from its own files (same fallback as the pido mod).
+function detectRun(folder) {
+  if (!folder) return "";
+  try {
+    const pkg = JSON.parse(readFileSync(`${folder}/package.json`, "utf8"));
+    const script = ["dev", "start", "serve", "preview"].find((s) => pkg.scripts?.[s]);
+    if (script) {
+      const pm = existsSync(`${folder}/pnpm-lock.yaml`) ? "pnpm"
+        : existsSync(`${folder}/yarn.lock`) ? "yarn"
+        : (existsSync(`${folder}/bun.lock`) || existsSync(`${folder}/bun.lockb`)) ? "bun"
+        : "npm";
+      return pm === "npm" ? (script === "start" ? "npm start" : `npm run ${script}`)
+        : pm === "bun" ? `bun run ${script}` : `${pm} ${script}`;
+    }
+  } catch {}
+  for (const f of ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"]) {
+    if (existsSync(`${folder}/${f}`)) return "docker compose up";
+  }
+  try {
+    const m = readFileSync(`${folder}/Makefile`, "utf8").match(/^(dev|run|start):/m);
+    if (m) return `make ${m[1]}`;
+  } catch {}
+  return "";
+}
+
+// Every space plus tracked projects that don't map to a space (by id or folder), each with
+// `run`: the saved value from the pido project modal, or detected from the project's files.
 function projects() {
   const all = spaces();
-  const extra = trackedProjects().filter((p) => !all.some((s) => s.id === p.id || (p.folder && s.folder === p.folder)))
-    .map((p) => ({ id: p.id, name: p.name, folder: p.folder ?? "", project: true }));
-  return [...all, ...extra];
+  const tracked = trackedProjects();
+  const withRun = (x, p) => ({ ...x, run: p?.run || x.run || detectRun(x.folder) });
+  const merged = all.map((s) => withRun(s, tracked.find((p) => p.id === s.id || (p.folder && s.folder === p.folder))));
+  const extra = tracked.filter((p) => !all.some((s) => s.id === p.id || (p.folder && s.folder === p.folder)))
+    .map((p) => withRun({ id: p.id, name: p.name, folder: p.folder ?? "", project: true }, p));
+  return [...merged, ...extra];
 }
 
 function findSpace(target) {
@@ -70,7 +99,7 @@ const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "projects") {
   const all = projects();
   if (args.includes("--json")) console.log(JSON.stringify(all, null, 2));
-  else for (const s of all) console.log(`${s.id}\t${s.name}\t${s.folder ?? ""}${s.project ? "\t(project)" : ""}`);
+  else for (const s of all) console.log([s.id, s.name, s.folder ?? "", s.run ?? "", s.project ? "(project)" : ""].join("\t").replace(/\t+$/, ""));
 } else if (cmd === "spawn") {
   const name = flag(args, "name", null);
   const agent = flag(args, "agent", "claude");
@@ -123,7 +152,7 @@ if (cmd === "projects") {
 } else {
   console.log(`usage: orchestrator <command>
 
-  projects [--json]                       list Herdr spaces + pido projects (id, name, folder)
+  projects [--json]                       list Herdr spaces + pido projects (id, name, folder, run)
   spawn <space|folder> <task> [--name]    start a worker agent in that space
         [--agent claude] [--fg]           (creates the space when given a new folder)
   workers [--json]                        your workers: address, name, status, turn, cwd

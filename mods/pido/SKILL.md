@@ -15,7 +15,7 @@ The CLI is `orchestrator` (`bin/orchestrator.mjs` in herdr-arctist).
 ## Commands
 
 ```sh
-orchestrator projects                 # id, name, folder for every Herdr space
+orchestrator projects [--json]        # id, name, folder, run for every space + pido project
 orchestrator spawn <space|folder> <task> [--name slug] [--agent claude] [--fg]
 orchestrator workers                  # your workers: address, name, status, turn, cwd
 orchestrator wait [--any] [--timeout 180]   # until all workers stop working (or any news)
@@ -24,6 +24,9 @@ orchestrator send <address> <text>    # follow-up message to a worker
 orchestrator stop <address>           # end a worker
 ```
 
+- `run` from `projects` is how that project starts (saved in its pido profile, or detected
+  from package.json / compose / Makefile). Pass it to the worker when the task is to run
+  or test the project; you never run servers yourself.
 - `<space|folder>`: a space name or id from `projects`, or an absolute/`~` folder path.
   A folder that matches no space creates one (named after the folder). A space's folder
   is its first terminal's live cwd, so when unsure pass the project path explicitly.

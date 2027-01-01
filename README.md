@@ -29,7 +29,7 @@ In a layout's `panel-body` stack add `{ "id": "pido", "type": "block", "content"
 
 For a permanent Discord-style right-edge project rail, append to the layout's root `children`: `{ "id": "project-rail", "type": "block", "content": { "mod": "pido", "props": { "railOnly": true } }, "min": 46, "max": 46, "size": { "px": 46 } }`.
 
-The rail lists tracked projects (saved in shared state under `pido.projects`), not only spaces. `+` adds a project by name and optional folder; clicking an initial opens a small modal showing its running local listening hosts (e.g. `http://localhost:3000`, matched by process cwd) plus an optional "Open space" button when a Herdr space exists. `orchestrator projects` includes these projects so Pido can spawn workers for them too.
+The rail lists tracked projects (saved in shared state under `pido.projects`), not only spaces. `+` adds a project by name and optional folder; clicking an initial opens a small modal showing its **How to run** command (saved in the project profile or auto-detected from `package.json` scripts, compose, or a Makefile) and its running local listening hosts (e.g. `http://localhost:3000`, matched by process cwd), plus an optional "Open space" button when a Herdr space exists. `orchestrator projects` merges the same data (including `run`) so Pido and workers know how to start each project.
 
 The vault defaults to `~/Documents/Obsidian Vault/Herdr` and can be changed in the gear settings. Each board file is `Boards/<slug>.md`; each space's file mapping is in Herdr's shared `space.notes`.
 
